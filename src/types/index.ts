@@ -175,6 +175,7 @@ export interface DailyRoomJournalRecord {
 }
 
 export type HandoverDirectionMode = 'both' | 'to-invigilator' | 'to-committee';
+export type HandoverFormatMode = 'collective-subject' | 'room-detail';
 
 export interface HandoverSessionEntry {
   scheduleId: string;

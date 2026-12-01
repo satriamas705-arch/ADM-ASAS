@@ -11,16 +11,21 @@ import {
   Copy,
   UserCheck,
   Eraser,
+  BookOpen,
+  Users,
 } from 'lucide-react';
 import {
   Room,
   Student,
   ExamSettings,
   ExamDayGroup,
+  ExamScheduleItem,
   DailyRoomJournalRecord,
   HandoverBeritaAcaraRecord,
   HandoverDirectionMode,
+  HandoverFormatMode,
 } from '../types';
+import { DEFAULT_PEMDA_LOGO, DEFAULT_SCHOOL_LOGO } from '../utils/defaultLogos';
 import { OfficialSignatureGraphic } from './OfficialSignatureGraphic';
 import {
   extractCityFromSettings,
@@ -30,6 +35,7 @@ import {
   getRoomDaySessionInvigilator,
   getRoomDaySessionInvigilatorNip,
   getRoomDaySessionSummaryLabel,
+  getScheduleDayKey,
 } from '../utils/examDocuments';
 
 interface JournalControlBarProps {
@@ -362,6 +368,14 @@ export const JournalControlBar: React.FC<JournalControlBarProps> = ({
 };
 
 interface HandoverControlBarProps {
+  formatMode: HandoverFormatMode;
+  onChangeFormatMode: (mode: HandoverFormatMode) => void;
+  schedules: ExamScheduleItem[];
+  selectedScheduleId: string;
+  onSelectScheduleId: (scheduleId: string) => void;
+  showAllSubjects: boolean;
+  onToggleShowAllSubjects: (val: boolean) => void;
+  roomsCount: number;
   room: Room;
   dayGroups: ExamDayGroup[];
   selectedDayGroup: ExamDayGroup;
@@ -380,6 +394,14 @@ interface HandoverControlBarProps {
 }
 
 export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
+  formatMode,
+  onChangeFormatMode,
+  schedules,
+  selectedScheduleId,
+  onSelectScheduleId,
+  showAllSubjects,
+  onToggleShowAllSubjects,
+  roomsCount,
   room,
   dayGroups,
   selectedDayGroup,
@@ -430,8 +452,121 @@ export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
 
   return (
     <div className="print:hidden bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
-      {/* Row 1: Day Selector + Direction Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Row 0: Format Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-2xs font-bold text-slate-600 uppercase tracking-wide mr-1">
+            Format Berita Acara:
+          </span>
+          <button
+            type="button"
+            onClick={() => onChangeFormatMode('collective-subject')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${
+              formatMode === 'collective-subject'
+                ? 'theme-nav-active border-transparent'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Kolektif Semua Ruang Per Mapel ({roomsCount} Ruang)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeFormatMode('room-detail')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${
+              formatMode === 'room-detail'
+                ? 'theme-nav-active border-transparent'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <FileCheck2 className="w-3.5 h-3.5" />
+            <span>Rincian Jumlah Per Ruang &amp; Hari</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-md text-2xs font-semibold">
+            <button
+              type="button"
+              onClick={() => onToggleBlankMode(false)}
+              className={`px-2.5 py-1 rounded transition-colors ${
+                !blankMode ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              {formatMode === 'collective-subject' ? 'Nama Pengawas Terisi' : 'Mode Terisi'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleBlankMode(true)}
+              className={`px-2.5 py-1 rounded transition-colors ${
+                blankMode ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              {formatMode === 'collective-subject'
+                ? 'Kolom Nama Kosong (Tulis Tangan)'
+                : 'Formulir Kosong (Tulis Tangan)'}
+            </button>
+          </div>
+
+          {formatMode === 'room-detail' && (
+            <button
+              type="button"
+              onClick={onToggleEditing}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md border transition-colors ${
+                isEditing
+                  ? 'bg-teal-700 text-white border-teal-700'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>{isEditing ? 'Tutup Form Edit BA' : 'Isi / Edit Serah Terima'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Row 1: Subject Selector (collective-subject) OR Day Selector (room-detail) */}
+      {formatMode === 'collective-subject' ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
+              <BookOpen className="w-3.5 h-3.5 text-slate-500" />
+              Mata Pelajaran:
+            </span>
+            <select
+              value={selectedScheduleId}
+              onChange={(e) => {
+                onSelectScheduleId(e.target.value);
+                if (showAllSubjects) onToggleShowAllSubjects(false);
+              }}
+              disabled={showAllSubjects}
+              className="px-3 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none disabled:opacity-50"
+            >
+              {schedules.map((sch) => (
+                <option key={sch.id} value={sch.id}>
+                  {sch.day}, {sch.date} &mdash; {sch.subject}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => onToggleShowAllSubjects(!showAllSubjects)}
+              className={`px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
+                showAllSubjects
+                  ? 'theme-nav-active border-transparent'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {showAllSubjects
+                ? `Menampilkan Semua Mapel (${schedules.length})`
+                : `Tampilkan Semua Mapel (${schedules.length})`}
+            </button>
+          </div>
+          <span className="text-2xs text-slate-500">
+            Mencakup Ruang 1 &ndash; {Math.max(roomsCount, 5)} dengan kolom tanda tangan zig-zag.
+          </span>
+        </div>
+      ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-bold text-slate-700 flex items-center gap-1 mr-1">
             <Calendar className="w-3.5 h-3.5 text-slate-500" />
@@ -452,43 +587,7 @@ export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
             </button>
           ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-md text-2xs font-semibold">
-            <button
-              type="button"
-              onClick={() => onToggleBlankMode(false)}
-              className={`px-2.5 py-1 rounded transition-colors ${
-                !blankMode ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-              }`}
-            >
-              Mode Terisi
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleBlankMode(true)}
-              className={`px-2.5 py-1 rounded transition-colors ${
-                blankMode ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-              }`}
-            >
-              Formulir Kosong (Tulis Tangan)
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleEditing}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md border transition-colors ${
-              isEditing
-                ? 'bg-teal-700 text-white border-teal-700'
-                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>{isEditing ? 'Tutup Form Edit BA' : 'Isi / Edit Serah Terima'}</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Row 2: Handover Direction Selector */}
       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
@@ -506,7 +605,7 @@ export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
             }`}
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span>2 Arah Lengkap (Panitia ⇄ Pengawas)</span>
+            <span>2 Arah Lengkap (2 Lembar: Penyelenggara ⇄ Pengawas)</span>
           </button>
 
           <button
@@ -519,7 +618,7 @@ export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
             }`}
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            <span>Panitia → Pengawas (Pengambilan)</span>
+            <span>Dari Penyelenggara kepada Pengawas</span>
           </button>
 
           <button
@@ -532,13 +631,13 @@ export const HandoverControlBar: React.FC<HandoverControlBarProps> = ({
             }`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Pengawas → Panitia (Pengembalian)</span>
+            <span>Dari Pengawas kepada Penyelenggara</span>
           </button>
         </div>
       </div>
 
-      {/* Collapsible Handover Editor */}
-      {isEditing && (
+      {/* Collapsible Handover Editor (for room-detail format) */}
+      {formatMode === 'room-detail' && isEditing && (
         <div className="pt-3 border-t border-slate-200 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-700">
@@ -1263,3 +1362,291 @@ export const ExamHandoverSheet: React.FC<ExamHandoverSheetProps> = ({
     </div>
   );
 };
+
+interface CollectiveSubjectHandoverSheetProps {
+  schedules: ExamScheduleItem[];
+  rooms: Room[];
+  settings: ExamSettings;
+  directionMode: HandoverDirectionMode;
+  blankMode: boolean;
+}
+
+const cleanNipValue = (raw?: string): string => {
+  if (!raw) return '';
+  return raw.replace(/^NIP\.?\s*/i, '').trim();
+};
+
+export const CollectiveSubjectHandoverSheet: React.FC<CollectiveSubjectHandoverSheetProps> = ({
+  schedules,
+  rooms,
+  settings,
+  directionMode,
+  blankMode,
+}) => {
+  const examName = (settings.examTitle || settings.activityName || 'Ujian Sekolah').trim();
+  const examNameUpper = examName.toUpperCase();
+  const committeeName = settings.committeeHead?.trim() || '-';
+  const committeeNip = cleanNipValue(settings.committeeNip);
+  const headmasterName = settings.headmaster?.trim() || '-';
+  const headmasterNip = cleanNipValue(settings.headmasterNip);
+
+  const directions: Array<'to-invigilator' | 'to-committee'> =
+    directionMode === 'both'
+      ? ['to-invigilator', 'to-committee']
+      : [directionMode];
+
+  const sheets = schedules.flatMap((sch) =>
+    directions.map((dir) => ({ schedule: sch, direction: dir }))
+  );
+
+  const displayRoomCount = Math.max(rooms.length, 5);
+  const rowHeightClass =
+    displayRoomCount > 13
+      ? 'h-8 print:h-6'
+      : displayRoomCount > 9
+        ? 'h-9 print:h-7'
+        : displayRoomCount > 6
+          ? 'h-10 print:h-8'
+          : 'h-12 print:h-10';
+
+  return (
+    <div className="space-y-8 print:space-y-0 text-black">
+      {sheets.map(({ schedule, direction }, sheetIdx) => {
+        const dayKey = getScheduleDayKey(schedule);
+        const roomRows = Array.from({ length: displayRoomCount }).map((_, idx) => {
+          const room = rooms[idx];
+          const roomNoMatch = room?.name.match(/\d+/) || room?.code.match(/\d+/);
+          const roomNumberLabel = roomNoMatch ? String(parseInt(roomNoMatch[0], 10)) : String(idx + 1);
+          const invName =
+            !blankMode && room
+              ? getRoomDaySessionInvigilator(room, dayKey, schedule.id, settings).trim()
+              : '';
+          return {
+            seqNo: idx + 1,
+            roomNumberLabel,
+            invigilatorName: invName,
+          };
+        });
+
+        const partyBlock = (
+          <div className="pl-10 space-y-0.5 text-[12px] print:text-[11px] leading-snug">
+            <div className="flex">
+              <span className="w-20 shrink-0">Nama</span>
+              <span>: {committeeName}</span>
+            </div>
+            <div className="flex">
+              <span className="w-20 shrink-0">NIP</span>
+              <span>: {committeeNip ? `NIP ${committeeNip}` : '-'}</span>
+            </div>
+            <div className="flex">
+              <span className="w-20 shrink-0">Jabatan</span>
+              <span>: Ketua Panitia Pelaksana {examName}</span>
+            </div>
+          </div>
+        );
+
+        const zigzagTable = (
+          <div className="border border-black">
+            <table className="w-full border-collapse text-[12px] print:text-[11px] text-black">
+              <thead>
+                <tr className="border-b border-black font-bold text-center">
+                  <th className="py-1.5 print:py-1 px-1.5 w-[10%] border-r border-black">
+                    Ruang
+                  </th>
+                  <th className="py-1.5 print:py-1 px-2 w-[42%] border-r border-black">
+                    Nama
+                  </th>
+                  <th className="py-1.5 print:py-1 px-2 w-[48%]">
+                    Tanda Tangan
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {roomRows.map((row, idx) => {
+                  const isLast = idx === roomRows.length - 1;
+                  return (
+                    <tr key={row.seqNo}>
+                      <td
+                        className={`${rowHeightClass} px-1.5 text-center align-middle border-r border-black ${
+                          isLast ? '' : 'border-b border-black'
+                        }`}
+                      >
+                        {row.roomNumberLabel}
+                      </td>
+                      <td
+                        className={`${rowHeightClass} px-2.5 text-left align-middle border-r border-black ${
+                          isLast ? '' : 'border-b border-black'
+                        }`}
+                      >
+                        {row.invigilatorName}
+                      </td>
+                      {idx === 0 && (
+                        <td rowSpan={roomRows.length} className="p-0 align-top">
+                          <div className="flex flex-col w-full">
+                            {roomRows.map((sigRow) => {
+                              const isOdd = sigRow.seqNo % 2 === 1;
+                              return (
+                                <div
+                                  key={sigRow.seqNo}
+                                  className={`${rowHeightClass} px-3 flex flex-col justify-between py-1.5 print:py-1`}
+                                >
+                                  <div
+                                    className={`w-[48%] flex flex-col justify-between h-full ${
+                                      isOdd ? 'mr-auto' : 'ml-auto'
+                                    }`}
+                                  >
+                                    <span className="text-[11px] print:text-[10px] leading-none">
+                                      {sigRow.seqNo}
+                                    </span>
+                                    <div className="w-full border-b border-dashed border-black" />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+
+        return (
+          <div
+            key={`${schedule.id}-${direction}-${sheetIdx}`}
+            className={
+              sheetIdx > 0
+                ? 'pt-8 border-t-4 border-dashed border-slate-300 print:pt-0 print:border-t-0 print:break-before-page'
+                : ''
+            }
+          >
+            {/* Official Kop Surat per Sheet */}
+            <div className="flex items-center justify-between gap-4 pb-2.5 print:pb-1.5">
+              <div className="w-16 h-16 print:w-12 print:h-12 flex items-center justify-center shrink-0">
+                <img
+                  src={settings.logoLeftPemda || DEFAULT_PEMDA_LOGO}
+                  alt="Logo Pemda"
+                  className="max-w-full max-h-full object-contain"
+                />
+              </div>
+              <div className="flex-1 text-center space-y-0.5">
+                <p className="text-xs print:text-2xs font-bold text-slate-800 tracking-widest uppercase">
+                  {settings.governmentName}
+                </p>
+                <h2 className="text-lg sm:text-xl print:text-base font-bold text-slate-950 font-serif tracking-tight uppercase">
+                  {settings.schoolName}
+                </h2>
+                <p className="text-2xs text-slate-600">
+                  {settings.schoolAddress}
+                  {settings.schoolPhone ? ` | Telp: ${settings.schoolPhone}` : ''}
+                  {settings.postalCode ? ` Kode Pos ${settings.postalCode}` : ''}
+                </p>
+                <p className="text-2xs text-slate-500 font-mono">
+                  {settings.schoolEmail ? `Email: ${settings.schoolEmail}` : ''}
+                  {settings.schoolWebsite ? ` | Website: ${settings.schoolWebsite}` : ''}
+                </p>
+              </div>
+              <div className="w-16 h-16 print:w-12 print:h-12 flex items-center justify-center shrink-0">
+                <img
+                  src={settings.logoRightSchool || DEFAULT_SCHOOL_LOGO}
+                  alt="Logo Sekolah"
+                  className="max-w-full max-h-full object-contain"
+                />
+              </div>
+            </div>
+            <div className="w-full border-b-[3px] border-b-black border-double mb-4 print:mb-2" />
+
+            {/* Document Body matching Screenshots */}
+            <div className="space-y-2.5 print:space-y-1.5 text-[12px] print:text-[11px] leading-snug text-black">
+              {/* 3-Line Centered Title */}
+              <div className="text-center font-bold uppercase tracking-tight space-y-0.5 pb-1">
+                <p className="text-[13px] print:text-[12px]">BERITA ACARA</p>
+                <p className="text-[13px] print:text-[12px]">
+                  SERAH TERIMA BAHAN {examNameUpper} DARI{' '}
+                  {direction === 'to-invigilator'
+                    ? 'PENYELENGGARA KEPADA PENGAWAS'
+                    : 'PENGAWAS KEPADA PENYELENGGARA'}
+                </p>
+                <p className="text-[13px] print:text-[12px]">
+                  TAHUN PELAJARAN {settings.academicYear}
+                </p>
+              </div>
+
+              {/* Opening Paragraph + Subject */}
+              <div className="space-y-1.5 pt-1">
+                <p>
+                  Pada hari ini {schedule.day} tanggal {schedule.date} telah diadakan serah terima bahan{' '}
+                  {examName} yang terdiri atas Naskah Soal, Lembar Jawab, Berita Acara Penyelenggaraan dan Daftar Hadir Peserta
+                </p>
+                <p className="flex items-baseline gap-4">
+                  <span>mata pelajaran:</span>
+                  <strong className="text-[15px] print:text-[13.5px] font-bold">
+                    {schedule.subject}
+                  </strong>
+                </p>
+              </div>
+
+              {/* Pihak I -> Table -> Pihak II (or reversed for to-committee) */}
+              {direction === 'to-invigilator' ? (
+                <div className="space-y-1.5">
+                  <p>dari:</p>
+                  {partyBlock}
+                  <p>yang selanjutnya disebut sebagai pihak I, kepada:</p>
+                  {zigzagTable}
+                  <p>yang selanjutnya disebut pihak-pihak II.</p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <p>dari:</p>
+                  {zigzagTable}
+                  <p>yang selanjutnya disebut sebagai pihak I, kepada:</p>
+                  {partyBlock}
+                  <p>yang selanjutnya disebut pihak-pihak II.</p>
+                </div>
+              )}
+
+              {/* Numbered Clauses 1 & 2 */}
+              <ol className="list-decimal pl-8 space-y-1.5 pt-0.5 print-keep-together">
+                <li>
+                  Pihak I telah menyerahkan Bahan {examName} tersebut dalam kondisi baik kepada pihak II.
+                </li>
+                <li>
+                  Pihak II menyatakan telah menerima Bahan {examName} tersebut dari pihak I dengan jumlah yang sesuai dengan jumlah peserta dalam ruang dan diterima dalam kondisi baik.
+                </li>
+              </ol>
+
+              {/* Bottom Dual Signatures (kept on the same sheet) */}
+              <div className="pt-5 print:pt-2.5 pl-10 grid grid-cols-2 gap-8 text-[12px] print:text-[11px] text-black print-keep-with-prev">
+                <div>
+                  <p>{direction === 'to-invigilator' ? 'Pihak I,' : 'Pihak II,'}</p>
+                  <OfficialSignatureGraphic
+                    signatureUrl={settings.committeeSignature}
+                    heightClass="h-14 print:h-11"
+                    align="left"
+                  />
+                  <p className="font-bold">{committeeName}</p>
+                  <p>NIP {committeeNip || '-'}</p>
+                </div>
+                <div>
+                  <p>Kepala Sekolah</p>
+                  <OfficialSignatureGraphic
+                    signatureUrl={settings.headmasterSignature}
+                    stampUrl={settings.schoolStamp}
+                    heightClass="h-14 print:h-11"
+                    align="left"
+                  />
+                  <p className="font-bold">{headmasterName}</p>
+                  <p>NIP {headmasterNip || '-'}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+

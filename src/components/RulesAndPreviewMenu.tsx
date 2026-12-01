@@ -47,6 +47,7 @@ import {
   DailyRoomJournalRecord,
   HandoverBeritaAcaraRecord,
   HandoverDirectionMode,
+  HandoverFormatMode,
   DailyRoomInvigilatorAssignment,
   PaperSize,
 } from '../types';
@@ -79,6 +80,8 @@ import {
   exportAllDailyJournalsPdf,
   exportHandoverBeritaAcaraPdf,
   exportAllHandoverBeritaAcaraPdf,
+  exportSubjectHandoverPdf,
+  exportAllSubjectHandoverPdf,
   exportDistributionMatrixPdf,
   exportInvigilatorSchedulePdf,
   exportInvigilatorAttendancePdf,
@@ -114,6 +117,7 @@ import {
   HandoverControlBar,
   ExamJournalSheet,
   ExamHandoverSheet,
+  CollectiveSubjectHandoverSheet,
 } from './ExamJournalAndHandoverPreview';
 import {
   AttendanceControlBar,
@@ -245,6 +249,17 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
   const [handoverBlankMode, setHandoverBlankMode] = useState<boolean>(false);
   const [isEditingHandover, setIsEditingHandover] = useState<boolean>(false);
   const [handoverDirectionMode, setHandoverDirectionMode] = useState<HandoverDirectionMode>('both');
+  const [handoverFormatMode, setHandoverFormatMode] = useState<HandoverFormatMode>('collective-subject');
+  const [selectedHandoverScheduleId, setSelectedHandoverScheduleId] = useState<string>(
+    schedules[0]?.id || ''
+  );
+  const [handoverShowAllSubjects, setHandoverShowAllSubjects] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (schedules.length > 0 && !schedules.some((s) => s.id === selectedHandoverScheduleId)) {
+      setSelectedHandoverScheduleId(schedules[0].id);
+    }
+  }, [schedules, selectedHandoverScheduleId]);
 
   // Attendance Sheet Config & Editor state (matching uploaded Daftar Hadir format)
   const [isEditingAttendance, setIsEditingAttendance] = useState<boolean>(false);
@@ -2645,6 +2660,7 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                 </div>
               ) : (previewDocType === 'desk-card' && deskCardConfig.scope !== 'room') ||
                 (previewDocType === 'room-participants' && roomParticipantsPrintAll) ||
+                (previewDocType === 'handover' && handoverFormatMode === 'collective-subject') ||
                 previewDocType === 'distribution-matrix' ||
                 previewDocType === 'invigilators' ? null : (previewDocType === 'attendance' || previewDocType === 'attendance2') &&
                 attendanceGroupingMode === 'per-class' ? (
@@ -2842,16 +2858,46 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                       journalBlankMode
                     );
                   }
-                  if (previewDocType === 'handover' && selectedRoom && selectedDayGroup && activeHandoverRecord) {
-                    exportHandoverBeritaAcaraPdf(
-                      selectedRoom,
-                      selectedDayGroup,
-                      roomStudents,
-                      settings,
-                      activeHandoverRecord,
-                      handoverDirectionMode,
-                      handoverBlankMode
-                    );
+                  if (previewDocType === 'handover') {
+                    if (handoverFormatMode === 'collective-subject') {
+                      const activeSch =
+                        schedules.find((s) => s.id === selectedHandoverScheduleId) ||
+                        schedules[0] || {
+                          id: 'default-1',
+                          day: 'Senin',
+                          date: settings.examDate || '20 April 2026',
+                          time: '07.30 - 09.30 WIB',
+                          subject: 'Ilmu Pengetahuan Alam',
+                          grade: 'Semua Kelas',
+                        };
+                      if (handoverShowAllSubjects) {
+                        exportAllSubjectHandoverPdf(
+                          schedules,
+                          rooms,
+                          settings,
+                          handoverDirectionMode,
+                          handoverBlankMode
+                        );
+                      } else {
+                        exportSubjectHandoverPdf(
+                          activeSch,
+                          rooms,
+                          settings,
+                          handoverDirectionMode,
+                          handoverBlankMode
+                        );
+                      }
+                    } else if (selectedRoom && selectedDayGroup && activeHandoverRecord) {
+                      exportHandoverBeritaAcaraPdf(
+                        selectedRoom,
+                        selectedDayGroup,
+                        roomStudents,
+                        settings,
+                        activeHandoverRecord,
+                        handoverDirectionMode,
+                        handoverBlankMode
+                      );
+                    }
                   }
                   if (previewDocType === 'distribution-matrix') {
                     exportDistributionMatrixPdf(students, rooms, settings);
@@ -2891,7 +2937,11 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                             : previewDocType === 'attendance' || previewDocType === 'attendance2'
                               ? 'Unduh PDF (Lembar Ini)'
                               : previewDocType === 'handover'
-                                ? 'Unduh BA PDF (Ruang & Hari Ini)'
+                                ? handoverFormatMode === 'collective-subject'
+                                  ? handoverShowAllSubjects
+                                    ? `Unduh BA PDF (${schedules.length} Mapel)`
+                                    : 'Unduh BA PDF (Mapel Ini)'
+                                  : 'Unduh BA PDF (Ruang & Hari Ini)'
                                 : previewDocType === 'distribution-matrix'
                                   ? 'Unduh Matriks PDF'
                                   : previewDocType === 'invigilators'
@@ -3073,26 +3123,49 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
               )}
 
               {previewDocType === 'handover' && (
-                <button
-                  onClick={() =>
-                    exportAllHandoverBeritaAcaraPdf(
-                      rooms,
-                      examDayGroups,
-                      students,
-                      settings,
-                      handoverMap,
-                      handoverDirectionMode,
-                      handoverBlankMode
-                    )
-                  }
-                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors"
-                  title={`Unduh Bundel Lengkap BA Serah Terima (${rooms.length} Ruang × ${examDayGroups.length} Hari)`}
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>
-                    Bundel Semua ({rooms.length}R × {examDayGroups.length}H)
-                  </span>
-                </button>
+                handoverFormatMode === 'collective-subject' ? (
+                  !handoverShowAllSubjects && (
+                    <button
+                      onClick={() =>
+                        exportAllSubjectHandoverPdf(
+                          schedules,
+                          rooms,
+                          settings,
+                          handoverDirectionMode,
+                          handoverBlankMode
+                        )
+                      }
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors"
+                      title={`Unduh Bundel Lengkap BA Serah Terima (${schedules.length} Mata Pelajaran)`}
+                    >
+                      <Download className="w-3.5 h-3.5 text-slate-500" />
+                      <span>
+                        Bundel Semua Mapel ({schedules.length})
+                      </span>
+                    </button>
+                  )
+                ) : (
+                  <button
+                    onClick={() =>
+                      exportAllHandoverBeritaAcaraPdf(
+                        rooms,
+                        examDayGroups,
+                        students,
+                        settings,
+                        handoverMap,
+                        handoverDirectionMode,
+                        handoverBlankMode
+                      )
+                    }
+                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors"
+                    title={`Unduh Bundel Lengkap BA Serah Terima (${rooms.length} Ruang × ${examDayGroups.length} Hari)`}
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <span>
+                      Bundel Semua ({rooms.length}R × {examDayGroups.length}H)
+                    </span>
+                  </button>
+                )
               )}
 
               {previewDocType === 'invigilators' && invigilatorSubMode === 'attendance-day' && (
@@ -3175,6 +3248,14 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
 
           {previewDocType === 'handover' && selectedRoom && selectedDayGroup && activeHandoverRecord && (
             <HandoverControlBar
+              formatMode={handoverFormatMode}
+              onChangeFormatMode={setHandoverFormatMode}
+              schedules={schedules}
+              selectedScheduleId={selectedHandoverScheduleId}
+              onSelectScheduleId={setSelectedHandoverScheduleId}
+              showAllSubjects={handoverShowAllSubjects}
+              onToggleShowAllSubjects={setHandoverShowAllSubjects}
+              roomsCount={rooms.length}
               room={selectedRoom}
               dayGroups={examDayGroups}
               selectedDayGroup={selectedDayGroup}
@@ -3244,6 +3325,7 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                 previewDocType !== 'desk-card' &&
                 previewDocType !== 'attendance' &&
                 previewDocType !== 'attendance2' &&
+                !(previewDocType === 'handover' && handoverFormatMode === 'collective-subject') &&
                 !(previewDocType === 'room-participants' && roomParticipantsPrintAll) && (
                 <>
                   <div className={`flex items-center justify-between gap-4 ${isCompactDoor ? 'pb-2' : 'pb-3 print:pb-1.5'}`}>
@@ -4253,16 +4335,49 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
               {/* ======================================================== */}
               {/* DOC 6 PREVIEW: BERITA ACARA SERAH TERIMA (2 ARAH)        */}
               {/* ======================================================== */}
-              {previewDocType === 'handover' && selectedRoom && selectedDayGroup && activeHandoverRecord && (
-                <ExamHandoverSheet
-                  room={selectedRoom}
-                  dayGroup={selectedDayGroup}
-                  roomStudents={roomStudents}
-                  settings={settings}
-                  record={activeHandoverRecord}
-                  directionMode={handoverDirectionMode}
-                  blankMode={handoverBlankMode}
-                />
+              {previewDocType === 'handover' && (
+                handoverFormatMode === 'collective-subject' ? (() => {
+                  const fallbackSchedule: ExamScheduleItem = {
+                    id: 'default-1',
+                    day: 'Senin',
+                    date: settings.examDate || '20 April 2026',
+                    time: '07.30 - 09.30 WIB',
+                    subject: 'Ilmu Pengetahuan Alam',
+                    grade: 'Semua Kelas',
+                  };
+                  const activeSchedule =
+                    schedules.find((s) => s.id === selectedHandoverScheduleId) ||
+                    schedules[0] ||
+                    fallbackSchedule;
+                  const targetSchedules = handoverShowAllSubjects
+                    ? schedules.length > 0
+                      ? schedules
+                      : [fallbackSchedule]
+                    : [activeSchedule];
+                  return (
+                    <CollectiveSubjectHandoverSheet
+                      schedules={targetSchedules}
+                      rooms={rooms}
+                      settings={settings}
+                      directionMode={handoverDirectionMode}
+                      blankMode={handoverBlankMode}
+                    />
+                  );
+                })() : (
+                  selectedRoom &&
+                  selectedDayGroup &&
+                  activeHandoverRecord && (
+                    <ExamHandoverSheet
+                      room={selectedRoom}
+                      dayGroup={selectedDayGroup}
+                      roomStudents={roomStudents}
+                      settings={settings}
+                      record={activeHandoverRecord}
+                      directionMode={handoverDirectionMode}
+                      blankMode={handoverBlankMode}
+                    />
+                  )
+                )
               )}
 
               {/* ======================================================== */}
