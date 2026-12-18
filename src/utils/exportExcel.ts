@@ -250,6 +250,7 @@ export function exportAllocationToExcel(
     'Nomor Peserta',
     'NIS',
     'NISN',
+    'No. Absen',
     'Nama Lengkap Siswa',
     'L/P',
     'Kelas',
@@ -262,6 +263,7 @@ export function exportAllocationToExcel(
     s.participantNo || 'Belum Dialokasikan',
     s.nis,
     s.nisn || '-',
+    s.absenNo ?? '-',
     s.name,
     s.gender,
     s.className,
@@ -283,6 +285,7 @@ export function exportAllocationToExcel(
     { wch: 18 },
     { wch: 14 },
     { wch: 14 },
+    { wch: 10 },
     { wch: 32 },
     { wch: 6 },
     { wch: 12 },
@@ -607,21 +610,31 @@ export function exportCirculationToExcel(
 export function exportStudentTemplateExcel(): void {
   const wb = XLSX.utils.book_new();
   const templateData = [
-    ['NIS', 'Nama Lengkap', 'Kelas', 'Jenis Kelamin (L/P)', 'NISN (Opsional)'],
-    ['240101', 'Ahmad Dhani Prakoso', 'X MIPA 1', 'L', '0089100001'],
-    ['240102', 'Bunga Citra Lestari', 'X MIPA 1', 'P', '0089100002'],
-    ['240103', 'Cahya Ramadhani', 'X MIPA 1', 'L', '0089100003'],
-    ['240201', 'Dewi Sartika Putri', 'X MIPA 2', 'P', '0089100004'],
-    ['240202', 'Eko Prasetyo Utomo', 'X MIPA 2', 'L', '0089100005'],
+    [
+      'NIS',
+      'No. Absen',
+      'Nama Lengkap',
+      'Kelas',
+      'Jenis Kelamin (L/P)',
+      'NISN (Opsional)',
+      'No. Ujian Manual (Opsional)',
+    ],
+    ['240101', 1, 'Ahmad Dhani Prakoso', 'X MIPA 1', 'L', '0089100001', ''],
+    ['240102', 2, 'Bunga Citra Lestari', 'X MIPA 1', 'P', '0089100002', ''],
+    ['240103', 3, 'Cahya Ramadhani', 'X MIPA 1', 'L', '0089100003', ''],
+    ['240201', 1, 'Dewi Sartika Putri', 'X MIPA 2', 'P', '0089100004', ''],
+    ['240202', 2, 'Eko Prasetyo Utomo', 'X MIPA 2', 'L', '0089100005', ''],
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(templateData);
   ws['!cols'] = [
     { wch: 14 },
+    { wch: 12 },
     { wch: 30 },
     { wch: 14 },
     { wch: 20 },
     { wch: 18 },
+    { wch: 26 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Template Siswa');
   XLSX.writeFile(wb, 'Template_Data_Siswa_Ujian.xlsx');
@@ -648,13 +661,29 @@ export async function parseStudentsFromExcel(file: File): Promise<Student[]> {
 
   // Find header row indices
   const headerRow = (rawRows[0] || []).map((h) => String(h).trim().toLowerCase());
-  
+
   let nisIdx = headerRow.findIndex((h) => h.includes('nis') && !h.includes('nisn'));
   if (nisIdx === -1) nisIdx = headerRow.findIndex((h) => h.includes('nis'));
   const nisnIdx = headerRow.findIndex((h) => h.includes('nisn'));
+  const absenIdx = headerRow.findIndex(
+    (h) =>
+      h.includes('absen') ||
+      h === 'no urut' ||
+      h === 'no. urut' ||
+      h === 'urut kelas'
+  );
   const nameIdx = headerRow.findIndex((h) => h.includes('nama'));
   const classIdx = headerRow.findIndex((h) => h.includes('kelas') || h.includes('rombel'));
   const genderIdx = headerRow.findIndex((h) => h.includes('kelamin') || h.includes('jk') || h.includes('gender'));
+  const participantIdx = headerRow.findIndex(
+    (h) =>
+      h.includes('no. ujian') ||
+      h.includes('no ujian') ||
+      h.includes('nomor ujian') ||
+      h.includes('no. peserta') ||
+      h.includes('no peserta') ||
+      h.includes('nomor peserta')
+  );
 
   if (nisIdx === -1 && nameIdx === -1) {
     throw new Error('Kolom NIS dan Nama Siswa tidak ditemukan pada baris judul file Excel.');
@@ -673,15 +702,22 @@ export async function parseStudentsFromExcel(file: File): Promise<Student[]> {
     const rawClass = classIdx !== -1 ? String(row[classIdx] || '').trim() : 'Umum';
     const rawGender = genderIdx !== -1 ? String(row[genderIdx] || '').trim().toUpperCase() : 'L';
     const gender: 'L' | 'P' = rawGender.startsWith('P') || rawGender === 'PEREMPUAN' || rawGender === 'W' ? 'P' : 'L';
-    const rawNisn = nisnIdx !== -1 ? String(row[nisnIdx] || '').trim() : undefined;
+    const rawNisn = nisnIdx !== -1 ? String(row[nisnIdx] || '').trim() || undefined : undefined;
+    const rawAbsenVal = absenIdx !== -1 ? Number(String(row[absenIdx] || '').trim()) : NaN;
+    const absenNo = Number.isFinite(rawAbsenVal) && rawAbsenVal > 0 ? Math.floor(rawAbsenVal) : undefined;
+    const rawParticipantNo =
+      participantIdx !== -1 ? String(row[participantIdx] || '').trim() || undefined : undefined;
 
     students.push({
       id: `std-upload-${Date.now()}-${r}`,
       nis: rawNis || `NIS-${r}`,
       nisn: rawNisn,
+      absenNo,
       name: rawName || `Siswa ${r}`,
       className: rawClass || 'Kelas X',
       gender,
+      participantNo: rawParticipantNo,
+      manualParticipantNo: Boolean(rawParticipantNo),
     });
   }
 

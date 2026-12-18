@@ -38,6 +38,7 @@ interface StudentManagementProps {
   onImportStudents: (imported: Student[]) => void;
   onLoadSampleStudents: () => void;
   onClearAllStudents: () => void;
+  onAutoAssignAbsen?: (basis: 'name' | 'nis') => void;
   onApplyStudentPhotos: (
     updates: { studentId: string; photoUrl: string; fileId: string; fileName: string }[],
     classLabel: string
@@ -55,6 +56,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   onImportStudents,
   onLoadSampleStudents,
   onClearAllStudents,
+  onAutoAssignAbsen,
   onApplyStudentPhotos,
   onClearClassPhotos,
 }) => {
@@ -71,21 +73,36 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   // Form states
   const [formNis, setFormNis] = useState('');
   const [formNisn, setFormNisn] = useState('');
+  const [formAbsenNo, setFormAbsenNo] = useState('');
   const [formName, setFormName] = useState('');
   const [formClass, setFormClass] = useState('X MIPA 1');
   const [formGender, setFormGender] = useState<'L' | 'P'>('L');
+  const [formParticipantNo, setFormParticipantNo] = useState('');
   const [formPhotoUrl, setFormPhotoUrl] = useState<string | undefined>(undefined);
   const [formPhotoDriveLink, setFormPhotoDriveLink] = useState('');
   const [isFetchingSinglePhoto, setIsFetchingSinglePhoto] = useState(false);
   const [singlePhotoError, setSinglePhotoError] = useState<string | null>(null);
 
+  const suggestNextAbsenForClass = (cls: string) => {
+    const classStudents = students.filter(
+      (s) => s.className.trim().toLowerCase() === cls.trim().toLowerCase()
+    );
+    const maxAbsen = classStudents.reduce(
+      (max, s) => (s.absenNo && s.absenNo > max ? s.absenNo : max),
+      0
+    );
+    return String(maxAbsen > 0 ? maxAbsen + 1 : classStudents.length + 1);
+  };
+
   const openAddModal = () => {
     setEditingStudent(null);
     setFormNis('');
     setFormNisn('');
+    setFormAbsenNo(suggestNextAbsenForClass('X MIPA 1'));
     setFormName('');
     setFormClass('X MIPA 1');
     setFormGender('L');
+    setFormParticipantNo('');
     setFormPhotoUrl(undefined);
     setFormPhotoDriveLink('');
     setSinglePhotoError(null);
@@ -96,9 +113,11 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
     setEditingStudent(st);
     setFormNis(st.nis);
     setFormNisn(st.nisn || '');
+    setFormAbsenNo(st.absenNo ? String(st.absenNo) : '');
     setFormName(st.name);
     setFormClass(st.className);
     setFormGender(st.gender);
+    setFormParticipantNo(st.participantNo || '');
     setFormPhotoUrl(st.photoUrl);
     setFormPhotoDriveLink('');
     setSinglePhotoError(null);
@@ -152,23 +171,41 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
       return;
     }
 
+    const parsedAbsen = parseInt(formAbsenNo.trim(), 10);
+    const absenNo = Number.isFinite(parsedAbsen) && parsedAbsen > 0 ? parsedAbsen : undefined;
+    const trimmedParticipantNo = formParticipantNo.trim();
+    const isParticipantChanged = editingStudent
+      ? trimmedParticipantNo !== (editingStudent.participantNo || '')
+      : Boolean(trimmedParticipantNo);
+    const manualParticipantNo = trimmedParticipantNo
+      ? isParticipantChanged
+        ? true
+        : editingStudent?.manualParticipantNo
+      : false;
+
     if (editingStudent) {
       onEditStudent({
         ...editingStudent,
         nis: formNis.trim(),
         nisn: formNisn.trim() || undefined,
+        absenNo,
         name: formName.trim(),
         className: formClass.trim(),
         gender: formGender,
+        participantNo: trimmedParticipantNo || undefined,
+        manualParticipantNo,
         photoUrl: formPhotoUrl,
       });
     } else {
       onAddStudent({
         nis: formNis.trim(),
         nisn: formNisn.trim() || undefined,
+        absenNo,
         name: formName.trim(),
         className: formClass.trim(),
         gender: formGender,
+        participantNo: trimmedParticipantNo || undefined,
+        manualParticipantNo,
         photoUrl: formPhotoUrl,
       });
     }
@@ -300,7 +337,19 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {students.length > 0 && onAutoAssignAbsen && (
+            <button
+              type="button"
+              onClick={() => onAutoAssignAbsen('name')}
+              className="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 rounded transition-colors flex items-center gap-1.5"
+              title="Isi otomatis nomor absen 1..N per kelas berdasarkan abjad nama"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Auto-Isi No. Absen Kelas</span>
+            </button>
+          )}
+
           <button
             onClick={onLoadSampleStudents}
             className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors flex items-center gap-1.5"
@@ -331,18 +380,20 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
               <tr>
                 <th className="py-2.5 px-3 w-12 text-center">No</th>
                 <th className="py-2.5 px-3 w-14 text-center">Foto</th>
+                <th className="py-2.5 px-3 w-20 text-center">Absen</th>
                 <th className="py-2.5 px-3">NIS</th>
                 <th className="py-2.5 px-3">NISN</th>
                 <th className="py-2.5 px-3">Nama Lengkap</th>
                 <th className="py-2.5 px-3 w-12 text-center">L/P</th>
                 <th className="py-2.5 px-3">Kelas</th>
+                <th className="py-2.5 px-3">No. Ujian</th>
                 <th className="py-2.5 px-3 text-right pr-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {students.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <td colSpan={10} className="py-12 text-center text-slate-500">
                     <p className="font-semibold text-slate-700">Belum ada data siswa.</p>
                     <p className="text-2xs text-slate-400 mt-1">
                       Klik "Tambah Siswa", "Impor Excel / CSV", atau "Muat Data Sampel" di atas.
@@ -373,6 +424,15 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                         )}
                       </button>
                     </td>
+                    <td className="py-2 px-3 text-center font-mono tabular-nums">
+                      {student.absenNo ? (
+                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-bold text-slate-800">
+                          {String(student.absenNo).padStart(2, '0')}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
                     <td className="py-2 px-3 font-mono font-semibold text-slate-900">
                       {student.nis}
                     </td>
@@ -391,8 +451,22 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                         {student.gender}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-slate-700">
+                    <td className="py-2 px-3 text-slate-700 whitespace-nowrap">
                       {student.className}
+                    </td>
+                    <td className="py-2 px-3 font-mono whitespace-nowrap">
+                      {student.participantNo ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-slate-800">{student.participantNo}</span>
+                          {student.manualParticipantNo && (
+                            <span className="text-3xs font-sans font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                              Manual
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-2xs font-sans">Otomatis</span>
+                      )}
                     </td>
                     <td className="py-2 px-3 text-right pr-4">
                       <div className="flex items-center justify-end gap-1">
@@ -437,31 +511,33 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
             </div>
 
             <form onSubmit={handleSaveStudent} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Nomor Induk Siswa (NIS) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formNis}
-                  onChange={(e) => setFormNis(e.target.value)}
-                  placeholder="Contoh: 240101"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
-                />
-              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Nomor Induk Siswa (NIS) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formNis}
+                    onChange={(e) => setFormNis(e.target.value)}
+                    placeholder="Contoh: 240101"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  NISN (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={formNisn}
-                  onChange={(e) => setFormNisn(e.target.value)}
-                  placeholder="Contoh: 0089123401"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
-                />
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    NISN (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formNisn}
+                    onChange={(e) => setFormNisn(e.target.value)}
+                    placeholder="Contoh: 0089123401"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div>
@@ -478,7 +554,22 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    No. Absen Kelas
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={formAbsenNo}
+                    onChange={(e) => setFormAbsenNo(e.target.value)}
+                    placeholder="1"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
+
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Kelas / Rombel *
@@ -506,6 +597,30 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                     <option value="P">Perempuan (P)</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold text-slate-700">
+                    Nomor Ujian / Peserta (Manual - Opsional)
+                  </label>
+                  {formParticipantNo && (
+                    <button
+                      type="button"
+                      onClick={() => setFormParticipantNo('')}
+                      className="text-2xs font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      Reset ke Otomatis
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={formParticipantNo}
+                  onChange={(e) => setFormParticipantNo(e.target.value)}
+                  placeholder="Kosongkan untuk otomatis, atau ketik manual misal: UJN-26-001"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono focus:border-slate-900 focus:outline-none"
+                />
               </div>
 
               {/* Pas Foto Siswa (Upload lokal atau Link File Google Drive) */}

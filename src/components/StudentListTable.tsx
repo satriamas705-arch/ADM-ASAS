@@ -39,7 +39,8 @@ export const StudentListTable: React.FC<StudentListTableProps> = ({
         const matchesNis = s.nis.toLowerCase().includes(query);
         const matchesName = s.name.toLowerCase().includes(query);
         const matchesParticipant = s.participantNo?.toLowerCase().includes(query);
-        if (!matchesNis && !matchesName && !matchesParticipant) return false;
+        const matchesAbsen = s.absenNo ? String(s.absenNo).includes(query) : false;
+        if (!matchesNis && !matchesName && !matchesParticipant && !matchesAbsen) return false;
       }
 
       // Room filter
@@ -151,6 +152,7 @@ export const StudentListTable: React.FC<StudentListTableProps> = ({
                 <th className="py-2.5 px-3">No. Peserta</th>
                 <th className="py-2.5 px-3">NIS</th>
                 <th className="py-2.5 px-3">Nama Siswa</th>
+                <th className="py-2.5 px-3 w-16 text-center">Absen</th>
                 <th className="py-2.5 px-3 w-12 text-center">L/P</th>
                 <th className="py-2.5 px-3">Kelas</th>
                 <th className="py-2.5 px-3">Ruang Ujian</th>
@@ -161,7 +163,7 @@ export const StudentListTable: React.FC<StudentListTableProps> = ({
             <tbody className="divide-y divide-slate-100">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
+                  <td colSpan={10} className="py-10 text-center text-slate-500">
                     Tidak ditemukan data siswa yang sesuai filter.
                   </td>
                 </tr>
@@ -191,6 +193,16 @@ export const StudentListTable: React.FC<StudentListTableProps> = ({
 
                     <td className="py-2 px-3 font-medium text-slate-900">
                       {student.name}
+                    </td>
+
+                    <td className="py-2 px-3 text-center font-mono tabular-nums">
+                      {student.absenNo ? (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-semibold text-slate-700">
+                          {String(student.absenNo).padStart(2, '0')}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
                     </td>
 
                     <td className="py-2 px-3 text-center font-mono">

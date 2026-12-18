@@ -2,6 +2,7 @@ export interface Student {
   id: string;
   nis: string;
   nisn?: string;
+  absenNo?: number;
   name: string;
   className: string;
   gender: 'L' | 'P';
@@ -10,6 +11,7 @@ export interface Student {
   roomName?: string;
   seatNumber?: number;
   participantNo?: string;
+  manualParticipantNo?: boolean;
   // Student pas foto (Data URL optimized for cards & PDF)
   photoUrl?: string;
   photoDriveFileId?: string;
@@ -39,7 +41,26 @@ export interface ExamScheduleItem {
   roomNotes?: string;
 }
 
-export type SortMethod = 'class-order' | 'nis-cross-class' | 'nis-asc' | 'nis-desc' | 'nis-odd-even';
+export type SortMethod =
+  | 'class-order'
+  | 'nis-cross-class'
+  | 'nis-asc'
+  | 'nis-desc'
+  | 'nis-odd-even'
+  | 'absen-order';
+
+export type ParticipantNumberMode = 'auto-preset' | 'auto-custom' | 'manual-per-student';
+
+export type ParticipantFormatPreset =
+  | 'prefix-room-seat'
+  | 'prefix-seq'
+  | 'year-room-seat'
+  | 'year-seq'
+  | 'prefix-class-absen'
+  | 'prefix-nis';
+
+export type SeatOrderPattern = 'row-ltr' | 'zigzag' | 'col-ttb';
+export type GenderAllocationPolicy = 'mixed' | 'alternate-lp' | 'group-gender';
 
 export interface DailyRoomInvigilatorAssignment {
   invigilator1: string;
@@ -80,6 +101,16 @@ export interface ExamSettings {
   participantPrefix: string;
   sortMethod: SortMethod;
 
+  // Konfigurasi Format Nomor Ujian (Pilihan & Manual)
+  participantNumberMode?: ParticipantNumberMode;
+  participantFormatPreset?: ParticipantFormatPreset;
+  participantCustomPattern?: string;
+  participantSeparator?: '-' | '.' | '/' | '';
+  participantSeatDigits?: 2 | 3;
+  participantSeqDigits?: 3 | 4;
+  participantSeqStart?: number;
+  preserveManualParticipantNo?: boolean;
+
   // Pejabat Penandatangan, Tempat & Tanggal Dokumen
   headmaster: string;
   headmasterNip: string;
@@ -97,6 +128,8 @@ export interface ExamSettings {
   maxRoomsAllowed?: number;
   roomDistributionMode?: 'fill-first' | 'even-distribution';
   invigilatorsPerRoom?: number;
+  seatOrderPattern?: SeatOrderPattern;
+  genderPolicy?: GenderAllocationPolicy;
 
   // Daftar Pengawas Per Hari Per Ruang (legacy / fallback, key: `${roomId}::${dayKey}`)
   dailyInvigilators?: Record<string, DailyRoomInvigilatorAssignment>;
@@ -107,8 +140,8 @@ export interface ExamSettings {
 
   // Konfigurasi Pembagian Berdasarkan Urutan Kelas
   customClassOrder?: string[];
-  classSortInside?: 'nis-asc' | 'name-asc';
-  classFillPolicy?: 'continuous' | 'separate-room';
+  classSortInside?: 'absen-asc' | 'nis-asc' | 'name-asc';
+  classFillPolicy?: 'continuous' | 'separate-room' | 'max-2-classes';
 
   // Warna Kartu Meja Tiap Kelas (key: className, value: color preset id)
   classColors?: Record<string, string>;

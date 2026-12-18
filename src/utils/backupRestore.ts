@@ -210,6 +210,7 @@ export function exportBackupSql(
   lines.push('  id VARCHAR(128) PRIMARY KEY,');
   lines.push('  nis VARCHAR(64) NOT NULL,');
   lines.push('  nisn VARCHAR(64),');
+  lines.push('  absen_no INTEGER,');
   lines.push('  name VARCHAR(255) NOT NULL,');
   lines.push('  class_name VARCHAR(128) NOT NULL,');
   lines.push('  gender VARCHAR(8) NOT NULL,');
@@ -217,6 +218,7 @@ export function exportBackupSql(
   lines.push('  room_name VARCHAR(255),');
   lines.push('  seat_number INTEGER,');
   lines.push('  participant_no VARCHAR(128),');
+  lines.push('  manual_participant_no BOOLEAN,');
   lines.push('  photo_url TEXT,');
   lines.push('  photo_drive_file_id VARCHAR(255),');
   lines.push('  photo_file_name VARCHAR(255)');
@@ -224,11 +226,12 @@ export function exportBackupSql(
   lines.push('DELETE FROM exam_students;');
   for (const s of students) {
     lines.push(
-      'INSERT INTO exam_students (id, nis, nisn, name, class_name, gender, room_id, room_name, seat_number, participant_no, photo_url, photo_drive_file_id, photo_file_name) VALUES (' +
+      'INSERT INTO exam_students (id, nis, nisn, absen_no, name, class_name, gender, room_id, room_name, seat_number, participant_no, manual_participant_no, photo_url, photo_drive_file_id, photo_file_name) VALUES (' +
         [
           sqlValue(s.id),
           sqlValue(s.nis),
           sqlValue(s.nisn ?? null),
+          sqlValue(s.absenNo ?? null),
           sqlValue(s.name),
           sqlValue(s.className),
           sqlValue(s.gender),
@@ -236,6 +239,7 @@ export function exportBackupSql(
           sqlValue(s.roomName ?? null),
           sqlValue(s.seatNumber ?? null),
           sqlValue(s.participantNo ?? null),
+          sqlValue(s.manualParticipantNo ?? null),
           sqlValue(s.photoUrl ?? null),
           sqlValue(s.photoDriveFileId ?? null),
           sqlValue(s.photoFileName ?? null),
@@ -334,6 +338,7 @@ const VALID_SORT_METHODS: SortMethod[] = [
   'nis-asc',
   'nis-desc',
   'nis-odd-even',
+  'absen-order',
 ];
 
 const VALID_PAPER_SIZES: PaperSize[] = ['a4', 'f4', 'legal', 'letter'];
@@ -387,6 +392,15 @@ function normalizeStudents(raw: unknown[]): Student[] {
     .map((s, idx) => {
       const genderRaw = String(s.gender ?? 'L').toUpperCase();
       const gender: 'L' | 'P' = genderRaw === 'P' ? 'P' : 'L';
+      const absenRaw = s.absenNo ?? s.absen_no;
+      const absenNum =
+        absenRaw !== null &&
+        absenRaw !== undefined &&
+        absenRaw !== '' &&
+        Number.isFinite(Number(absenRaw)) &&
+        Number(absenRaw) > 0
+          ? Math.floor(Number(absenRaw))
+          : undefined;
       const seatRaw = s.seatNumber ?? s.seat_number;
       const seatNum =
         seatRaw !== null && seatRaw !== undefined && seatRaw !== '' && Number.isFinite(Number(seatRaw))
@@ -395,6 +409,13 @@ function normalizeStudents(raw: unknown[]): Student[] {
       const roomIdRaw = s.roomId ?? s.room_id;
       const roomNameRaw = s.roomName ?? s.room_name;
       const partNoRaw = s.participantNo ?? s.participant_no;
+      const manualPartRaw = s.manualParticipantNo ?? s.manual_participant_no;
+      const manualPart =
+        typeof manualPartRaw === 'boolean'
+          ? manualPartRaw
+          : manualPartRaw === 1 || manualPartRaw === '1' || manualPartRaw === 'true'
+            ? true
+            : undefined;
       const photoUrlRaw = s.photoUrl ?? s.photo_url;
       const photoDriveRaw = s.photoDriveFileId ?? s.photo_drive_file_id;
       const photoNameRaw = s.photoFileName ?? s.photo_file_name;
@@ -403,6 +424,7 @@ function normalizeStudents(raw: unknown[]): Student[] {
         id: String(s.id ?? `std-restored-${idx + 1}`),
         nis: String(s.nis ?? ''),
         nisn: s.nisn !== null && s.nisn !== undefined && s.nisn !== '' ? String(s.nisn) : undefined,
+        absenNo: absenNum,
         name: String(s.name ?? `Peserta ${idx + 1}`),
         className: String(s.className ?? s.class_name ?? ''),
         gender,
@@ -416,6 +438,7 @@ function normalizeStudents(raw: unknown[]): Student[] {
           partNoRaw !== null && partNoRaw !== undefined && partNoRaw !== ''
             ? String(partNoRaw)
             : undefined,
+        manualParticipantNo: manualPart,
         photoUrl:
           photoUrlRaw !== null && photoUrlRaw !== undefined && photoUrlRaw !== ''
             ? String(photoUrlRaw)

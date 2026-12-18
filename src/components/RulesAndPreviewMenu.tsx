@@ -38,6 +38,9 @@ import {
   Tag,
   Grid,
   UserCheck,
+  Hash,
+  Check,
+  Edit3,
 } from 'lucide-react';
 import {
   Student,
@@ -50,7 +53,17 @@ import {
   HandoverFormatMode,
   DailyRoomInvigilatorAssignment,
   PaperSize,
+  SeatOrderPattern,
+  GenderAllocationPolicy,
+  ParticipantNumberMode,
+  ParticipantFormatPreset,
 } from '../types';
+import {
+  getSeatGridNumbers,
+  formatParticipantNumber,
+  PARTICIPANT_PRESET_OPTIONS,
+  PARTICIPANT_PATTERN_TOKENS,
+} from '../utils/allocator';
 import { DEFAULT_PEMDA_LOGO, DEFAULT_SCHOOL_LOGO } from '../utils/defaultLogos';
 import {
   CLASS_COLOR_PRESETS,
@@ -1278,8 +1291,8 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                   </p>
                 </div>
 
-                {/* 5 Methods Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+                {/* 6 Methods Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   <label
                     className={`p-3 rounded-lg border cursor-pointer transition-all flex flex-col justify-between ${
                       (formData.sortMethod || 'class-order') === 'class-order'
@@ -1329,6 +1342,32 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                     <span className="text-2xs font-bold text-emerald-700 mt-1">ANTI MENCONTEK</span>
                     <p className="text-2xs text-slate-500 mt-1">
                       Menyilang siswa antar rombel bergantian di tiap ruang ujian.
+                    </p>
+                  </label>
+
+                  <label
+                    className={`p-3 rounded-lg border cursor-pointer transition-all flex flex-col justify-between ${
+                      formData.sortMethod === 'absen-order'
+                        ? 'bg-white border-slate-900 shadow-2xs ring-1 ring-slate-900'
+                        : 'bg-white/60 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <ListOrdered className="w-3.5 h-3.5 text-slate-700" />
+                        Urutan No. Absen
+                      </span>
+                      <input
+                        type="radio"
+                        name="menuSortMethod"
+                        checked={formData.sortMethod === 'absen-order'}
+                        onChange={() => setFormData({ ...formData, sortMethod: 'absen-order' })}
+                        className="text-slate-900 focus:ring-slate-900"
+                      />
+                    </div>
+                    <span className="text-2xs font-bold text-indigo-700 mt-1">ABSEN 1 &rarr; N LINTAS KELAS</span>
+                    <p className="text-2xs text-slate-500 mt-1">
+                      Mengelompokkan berdasarkan nomor absen di kelas secara berurutan lintas rombel.
                     </p>
                   </label>
 
@@ -1411,8 +1450,10 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                   </label>
                 </div>
 
-                {/* Sub-panel when class-order is selected */}
-                {(formData.sortMethod || 'class-order') === 'class-order' && (
+                {/* Sub-panel when class-order, cross-class, or absen-order is selected */}
+                {((formData.sortMethod || 'class-order') === 'class-order' ||
+                  formData.sortMethod === 'nis-cross-class' ||
+                  formData.sortMethod === 'absen-order') && (
                   <div className="bg-white border border-indigo-200 rounded-lg p-3.5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                       <div>
@@ -1500,46 +1541,53 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                           Urutan Siswa Dalam Kelas
                         </label>
                         <select
-                          value={formData.classSortInside || 'nis-asc'}
+                          value={formData.classSortInside || 'absen-asc'}
                           onChange={(e) =>
                             setFormData({
                               ...formData,
-                              classSortInside: e.target.value as 'nis-asc' | 'name-asc',
+                              classSortInside: e.target.value as 'absen-asc' | 'nis-asc' | 'name-asc',
                             })
                           }
                           className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
                         >
+                          <option value="absen-asc">Nomor Absen di Kelas (1 - N)</option>
                           <option value="nis-asc">Nomor Induk Siswa (NIS Naik)</option>
-                          <option value="name-asc">Nama Lengkap Siswa (A - Z Sesuai Absen)</option>
+                          <option value="name-asc">Nama Lengkap Siswa (A - Z)</option>
                         </select>
                       </div>
 
-                      <div>
-                        <label className="block text-2xs font-bold text-slate-700 mb-1">
-                          Kebijakan Pengisian Kursi Ruang
-                        </label>
-                        <select
-                          value={formData.classFillPolicy || 'continuous'}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              classFillPolicy: e.target.value as 'continuous' | 'separate-room',
-                            })
-                          }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
-                        >
-                          <option value="continuous">Berkelanjutan / Isi Penuh Kursi (Continuous)</option>
-                          <option value="separate-room">Buka Ruang Baru Tiap Kelas (Separate Room)</option>
-                        </select>
-                      </div>
+                      {(formData.sortMethod || 'class-order') === 'class-order' && (
+                        <div>
+                          <label className="block text-2xs font-bold text-slate-700 mb-1">
+                            Kebijakan Pengisian Kursi Ruang
+                          </label>
+                          <select
+                            value={formData.classFillPolicy || 'continuous'}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                classFillPolicy: e.target.value as
+                                  | 'continuous'
+                                  | 'max-2-classes'
+                                  | 'separate-room',
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
+                          >
+                            <option value="continuous">Berkelanjutan / Isi Penuh Kursi (Continuous)</option>
+                            <option value="max-2-classes">Maksimal 2 Kelas per Ruang</option>
+                            <option value="separate-room">Buka Ruang Baru Tiap Kelas (Separate Room)</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
 
-                {/* Strategi Distribusi: Fill-First vs Even Distribution */}
-                <div className="pt-2 border-t border-slate-200">
-                  <label className="block text-xs font-bold text-slate-800 mb-2">
-                    Strategi Pembebanan Ruangan
+                {/* Strategi Distribusi, Pola Kursi, Gender */}
+                <div className="pt-2 border-t border-slate-200 space-y-3">
+                  <label className="block text-xs font-bold text-slate-800">
+                    Strategi Pembebanan Ruangan, Pola Meja &amp; Gender
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label
@@ -1600,8 +1648,327 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                       </div>
                     </label>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+                      <label className="block text-2xs font-bold text-slate-700">
+                        Pola Urutan Nomor Meja (Denah Ruang)
+                      </label>
+                      <select
+                        value={formData.seatOrderPattern || 'row-ltr'}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            seatOrderPattern: e.target.value as SeatOrderPattern,
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
+                      >
+                        <option value="row-ltr">Baris Kiri &rarr; Kanan (Standar)</option>
+                        <option value="zigzag">Pola Ular / Zig-Zag per Baris</option>
+                        <option value="col-ttb">Kolom Depan &rarr; Belakang</option>
+                      </select>
+                      <p className="text-2xs text-slate-500">
+                        Mengatur posisi Meja 01, 02, dst. pada Denah Tempat Duduk &amp; PDF denah.
+                      </p>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+                      <label className="block text-2xs font-bold text-slate-700">
+                        Pengaturan Penempatan Gender di Ruang
+                      </label>
+                      <select
+                        value={formData.genderPolicy || 'mixed'}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            genderPolicy: e.target.value as GenderAllocationPolicy,
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
+                      >
+                        <option value="mixed">Standar (Sesuai Urutan Utama)</option>
+                        <option value="alternate-lp">Selang-seling Laki &amp; Perempuan</option>
+                        <option value="group-gender">Kelompokkan L lalu P di Ruang</option>
+                      </select>
+                      <p className="text-2xs text-slate-500">
+                        Mengatur susunan posisi duduk siswa putra/putri di dalam tiap ruang.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
+            </div>
+
+            {/* Box 3B: Format Nomor Ujian (Pilihan Otomatis & Manual) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <Hash className="w-4 h-4 text-slate-700" />
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900">
+                      Format Nomor Ujian / Peserta (Pilihan Otomatis &amp; Manual)
+                    </h3>
+                    <p className="text-2xs text-slate-500">
+                      Pilih template otomatis, susun pola manual kustom, atau gunakan nomor ujian manual per siswa
+                    </p>
+                  </div>
+                </div>
+                <div className="px-2.5 py-1 bg-white border border-slate-300 rounded text-xs shrink-0">
+                  <span className="text-2xs text-slate-500 mr-1.5">Contoh:</span>
+                  <strong className="font-mono text-indigo-700">
+                    {formatParticipantNumber({
+                      student: students[0] || {
+                        id: 'sample',
+                        nis: '240101',
+                        name: 'Contoh',
+                        className: 'X MIPA 1',
+                        absenNo: 1,
+                        gender: 'L',
+                        participantNo: 'UJN-R01-01',
+                      },
+                      room: rooms[0] || {
+                        id: 'r1',
+                        name: 'Ruang 01',
+                        code: 'R01',
+                        capacity: 24,
+                        columns: 4,
+                        building: 'Gedung A',
+                        invigilator1: '-',
+                      },
+                      roomIndex: 0,
+                      seatNumber: 1,
+                      globalSeq: 1,
+                      settings: formData,
+                    })}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                {[
+                  {
+                    mode: 'auto-preset' as ParticipantNumberMode,
+                    title: 'Pilihan Format Otomatis',
+                    desc: 'Pilih dari 6 preset nomor ujian siap pakai',
+                  },
+                  {
+                    mode: 'auto-custom' as ParticipantNumberMode,
+                    title: 'Format Manual (Template Kustom)',
+                    desc: 'Susun variabel nomor ujian secara bebas',
+                  },
+                  {
+                    mode: 'manual-per-student' as ParticipantNumberMode,
+                    title: 'Input Manual per Siswa',
+                    desc: 'Gunakan nomor ujian yang diketik per siswa',
+                  },
+                ].map((item) => {
+                  const active = (formData.participantNumberMode || 'auto-preset') === item.mode;
+                  return (
+                    <button
+                      key={item.mode}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, participantNumberMode: item.mode })}
+                      className={`p-2.5 rounded-lg border text-left transition-all ${
+                        active
+                          ? 'bg-white border-slate-900 ring-1 ring-slate-900 shadow-2xs'
+                          : 'bg-white/70 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-bold text-slate-900">{item.title}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                      </div>
+                      <p className="text-2xs text-slate-500 mt-0.5">{item.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(formData.participantNumberMode || 'auto-preset') !== 'manual-per-student' && (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-white border border-slate-200 rounded-lg p-3 text-xs">
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-700 mb-1">Prefix</label>
+                    <input
+                      type="text"
+                      value={formData.participantPrefix}
+                      onChange={(e) =>
+                        setFormData({ ...formData, participantPrefix: e.target.value.toUpperCase() })
+                      }
+                      className="w-full px-2 py-1 font-mono font-bold text-xs border border-slate-300 rounded uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-700 mb-1">Pemisah</label>
+                    <select
+                      value={formData.participantSeparator !== undefined ? formData.participantSeparator : '-'}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          participantSeparator: e.target.value as '-' | '.' | '/' | '',
+                        })
+                      }
+                      className="w-full px-2 py-1 font-mono text-xs border border-slate-300 rounded bg-white"
+                    >
+                      <option value="-">Strip (-)</option>
+                      <option value=".">Titik (.)</option>
+                      <option value="/">Miring (/)</option>
+                      <option value="">Kosong</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-700 mb-1">Digit Meja</label>
+                    <select
+                      value={formData.participantSeatDigits === 3 ? 3 : 2}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          participantSeatDigits: Number(e.target.value) === 3 ? 3 : 2,
+                        })
+                      }
+                      className="w-full px-2 py-1 font-mono text-xs border border-slate-300 rounded bg-white"
+                    >
+                      <option value={2}>2 Digit</option>
+                      <option value={3}>3 Digit</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-700 mb-1">Digit Urut</label>
+                    <select
+                      value={formData.participantSeqDigits === 4 ? 4 : 3}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          participantSeqDigits: Number(e.target.value) === 4 ? 4 : 3,
+                        })
+                      }
+                      className="w-full px-2 py-1 font-mono text-xs border border-slate-300 rounded bg-white"
+                    >
+                      <option value={3}>3 Digit</option>
+                      <option value={4}>4 Digit</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-2xs font-bold text-slate-700 mb-1">Mulai Urut</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="99999"
+                      value={formData.participantSeqStart || 1}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          participantSeqStart: Math.max(1, parseInt(e.target.value, 10) || 1),
+                        })
+                      }
+                      className="w-full px-2 py-1 font-mono font-bold text-xs border border-slate-300 rounded"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(formData.participantNumberMode || 'auto-preset') === 'auto-preset' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {PARTICIPANT_PRESET_OPTIONS.map((preset) => {
+                    const isSelected =
+                      (formData.participantFormatPreset || 'prefix-room-seat') === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            participantNumberMode: 'auto-preset',
+                            participantFormatPreset: preset.id as ParticipantFormatPreset,
+                          })
+                        }
+                        className={`p-2.5 rounded-lg border text-left transition-all ${
+                          isSelected
+                            ? 'bg-white border-slate-900 ring-1 ring-slate-900'
+                            : 'bg-white/80 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900">{preset.label}</span>
+                          <span className="text-2xs font-mono text-indigo-700 font-semibold">
+                            {preset.examplePattern}
+                          </span>
+                        </div>
+                        <p className="text-2xs text-slate-500 mt-0.5">{preset.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {formData.participantNumberMode === 'auto-custom' && (
+                <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 text-xs">
+                  <label className="block font-bold text-slate-800">
+                    Template Format Manual Kustom
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.participantCustomPattern ?? '{PREFIX}-{TAHUN2}-{NO_RUANG}-{MEJA}'}
+                    onChange={(e) =>
+                      setFormData({ ...formData, participantCustomPattern: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 font-mono text-xs font-bold border border-slate-300 rounded"
+                    placeholder="{PREFIX}-{TAHUN2}-{NO_RUANG}-{MEJA}"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {PARTICIPANT_PATTERN_TOKENS.map((t) => (
+                      <button
+                        key={t.token}
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => {
+                            const curr =
+                              prev.participantCustomPattern ?? '{PREFIX}-{TAHUN2}-{NO_RUANG}-{MEJA}';
+                            const sep = prev.participantSeparator ?? '-';
+                            const nextVal = curr
+                              ? curr.endsWith(sep) || curr.endsWith('-') || curr.endsWith('/') || curr.endsWith('.')
+                                ? `${curr}${t.token}`
+                                : `${curr}${sep}${t.token}`
+                              : t.token;
+                            return { ...prev, participantCustomPattern: nextVal };
+                          })
+                        }
+                        className="px-2 py-0.5 text-2xs font-mono bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded text-slate-800"
+                      >
+                        <span className="font-bold text-indigo-700">{t.token}</span>{' '}
+                        <span className="font-sans text-3xs text-slate-500">({t.label})</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {formData.participantNumberMode === 'manual-per-student' && (
+                <div className="bg-white border border-amber-200 rounded-lg p-3 flex items-center gap-2.5 text-xs text-amber-900">
+                  <Edit3 className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Sistem akan memprioritaskan nomor ujian manual yang diisikan pada masing-masing siswa di menu <strong>Data Siswa</strong> atau impor Excel.
+                  </span>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.preserveManualParticipantNo !== false}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      preserveManualParticipantNo: e.target.checked,
+                    })
+                  }
+                  className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+                <span>
+                  Pertahankan nomor ujian manual per siswa saat menjalankan alokasi ulang
+                </span>
+              </label>
             </div>
 
             {/* 3. Aturan Standar Kursi Tiap Ruangan */}
@@ -3622,8 +3989,14 @@ export const RulesAndPreviewMenu: React.FC<RulesAndPreviewMenuProps> = ({
                       gridTemplateColumns: `repeat(${selectedRoom?.columns || 4}, minmax(0, 1fr))`,
                     }}
                   >
-                    {Array.from({ length: selectedRoom?.capacity || 24 }).map((_, idx) => {
-                      const seatNo = idx + 1;
+                    {getSeatGridNumbers(
+                      selectedRoom?.capacity || 24,
+                      selectedRoom?.columns || 4,
+                      settings.seatOrderPattern
+                    ).map((seatNo, idx) => {
+                      if (seatNo === null) {
+                        return <div key={`spacer-${idx}`} aria-hidden="true" />;
+                      }
                       const student = roomStudents.find((s) => s.seatNumber === seatNo);
 
                       if (student) {

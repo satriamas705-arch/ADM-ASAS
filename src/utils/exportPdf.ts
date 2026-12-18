@@ -43,6 +43,7 @@ import {
   extractGradeLevel,
   getGradeLevelColorTheme,
 } from './classColors';
+import { getSeatGridNumbers } from './allocator';
 
 const LINE_BLACK: [number, number, number] = [0, 0, 0];
 const LINE_DARK: [number, number, number] = [15, 23, 42];
@@ -1286,8 +1287,10 @@ function renderSeatingPlanPage(
   const nameFont = compactSeat ? 5.9 : 7.0;
   const metaFont = compactSeat ? 5.2 : 5.9;
 
-  for (let idx = 0; idx < capacity; idx++) {
-    const seatNo = idx + 1;
+  const seatGrid = getSeatGridNumbers(capacity, columns, settings.seatOrderPattern);
+  for (let idx = 0; idx < seatGrid.length; idx++) {
+    const seatNo = seatGrid[idx];
+    if (seatNo === null) continue;
     const col = idx % columns;
     const row = Math.floor(idx / columns);
     const sx = marginX + col * (seatW + colGap);

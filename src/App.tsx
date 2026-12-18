@@ -253,7 +253,7 @@ export default function App() {
       rooms,
       pattern,
       dayIndex,
-      settings.participantPrefix
+      settings
     );
     setStudents(rotated);
     showToast(`Sirkulasi rotasi untuk ${dayLabel} berhasil diterapkan ke alokasi ruang aktif!`);
@@ -336,6 +336,36 @@ export default function App() {
   const handleClearAllStudents = () => {
     setStudents([]);
     showToast('Semua data siswa telah dibersihkan.');
+  };
+
+  const handleAutoAssignAbsen = (basis: 'name' | 'nis') => {
+    const classGroups = new Map<string, Student[]>();
+    for (const s of students) {
+      const cls = s.className?.trim() || 'Tanpa Kelas';
+      const list = classGroups.get(cls) || [];
+      list.push(s);
+      classGroups.set(cls, list);
+    }
+
+    const assignedAbsenMap = new Map<string, number>();
+    classGroups.forEach((group) => {
+      const sorted = [...group].sort((a, b) =>
+        basis === 'name'
+          ? a.name.localeCompare(b.name, 'id', { sensitivity: 'base' })
+          : a.nis.localeCompare(b.nis, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      sorted.forEach((st, idx) => {
+        assignedAbsenMap.set(st.id, idx + 1);
+      });
+    });
+
+    setStudents((prev) =>
+      prev.map((s) => ({
+        ...s,
+        absenNo: assignedAbsenMap.get(s.id) ?? s.absenNo,
+      }))
+    );
+    showToast('Nomor absen di kelas (1..N per rombel) berhasil diisi otomatis!');
   };
 
   const handleApplyStudentPhotos = (
@@ -502,6 +532,7 @@ export default function App() {
             settings={settings}
             summary={summary}
             onUpdateSettings={setSettings}
+            onUpdateRooms={handleUpdateRoomsAndReallocate}
             onRunAllocation={handleRunAllocation}
             onResetAllocation={handleResetAllocation}
             onSelectRoomForSeating={handleSelectRoomForSeating}
@@ -556,6 +587,7 @@ export default function App() {
             onImportStudents={handleImportStudents}
             onLoadSampleStudents={handleLoadSampleStudents}
             onClearAllStudents={handleClearAllStudents}
+            onAutoAssignAbsen={handleAutoAssignAbsen}
             onApplyStudentPhotos={handleApplyStudentPhotos}
             onClearClassPhotos={handleClearClassPhotos}
           />

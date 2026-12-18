@@ -254,7 +254,7 @@ export const ParticipantCirculation: React.FC<ParticipantCirculationProps> = ({
       rooms,
       matrix.classes,
       draftQuotaMap,
-      settings.participantPrefix,
+      settings,
       matrixSeatStyle
     );
     const allocatedNow = updatedStudents.filter((s) => Boolean(s.roomId)).length;
@@ -279,7 +279,7 @@ export const ParticipantCirculation: React.FC<ParticipantCirculationProps> = ({
       rooms,
       studentId,
       targetRoomId,
-      settings.participantPrefix
+      settings
     );
     onUpdateStudents(updated, `${st.name} berhasil dipindahkan ke ${targetRoom.name}.`);
   };
@@ -342,7 +342,7 @@ export const ParticipantCirculation: React.FC<ParticipantCirculationProps> = ({
         rooms,
         ov.targetToSource,
         ov.seatShift,
-        settings.participantPrefix
+        settings
       );
       onUpdateStudents(
         updated,

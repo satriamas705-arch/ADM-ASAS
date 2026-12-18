@@ -21,6 +21,7 @@ import {
 } from '../utils/exportPdf';
 import { getClassColorTheme } from '../utils/classColors';
 import { getOrderedClassNames } from '../utils/examDocuments';
+import { getSeatGridNumbers } from '../utils/allocator';
 
 interface RoomSeatingMapProps {
   rooms: Room[];
@@ -292,8 +293,10 @@ export const RoomSeatingMap: React.FC<RoomSeatingMapProps> = ({
               gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
             }}
           >
-            {Array.from({ length: capacity }).map((_, idx) => {
-              const seatNo = idx + 1;
+            {getSeatGridNumbers(capacity, columns, settings.seatOrderPattern).map((seatNo, idx) => {
+              if (seatNo === null) {
+                return <div key={`empty-slot-${idx}`} aria-hidden="true" />;
+              }
               const student = studentBySeatMap.get(seatNo);
               const isSelected = selectedSeatStudent?.id === student?.id;
               const isSwapSource = swapSourceStudent?.id === student?.id;
@@ -417,6 +420,11 @@ export const RoomSeatingMap: React.FC<RoomSeatingMapProps> = ({
                 <span className="font-bold font-mono text-xs text-slate-900">
                   {selectedSeatStudent.participantNo}
                 </span>
+                {selectedSeatStudent.manualParticipantNo && (
+                  <span className="ml-1.5 text-3xs font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                    Manual
+                  </span>
+                )}
               </div>
               <div>
                 <span className="text-slate-500 block text-2xs">NOMOR INDUK (NIS):</span>
@@ -425,9 +433,10 @@ export const RoomSeatingMap: React.FC<RoomSeatingMapProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 block text-2xs">KELAS / ROMBEL:</span>
+                <span className="text-slate-500 block text-2xs">KELAS &amp; NO. ABSEN:</span>
                 <span className="font-semibold text-slate-900">
                   {selectedSeatStudent.className}
+                  {selectedSeatStudent.absenNo ? ` · Absen ${String(selectedSeatStudent.absenNo).padStart(2, '0')}` : ''}
                 </span>
               </div>
               <div>
